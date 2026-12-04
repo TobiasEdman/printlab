@@ -38,6 +38,28 @@ def test_flatten_resolves_inherits_and_include(vendor):
     assert set(sources) == {"machine/printer.json", "machine/base.json", "machine/tpl.json"}
 
 
+def test_flatten_finds_names_through_the_vendor_index(tmp_path):
+    """Bambu's "Support For PLA/PETG" profiles: the name has a slash, the file a dash."""
+    v = tmp_path / "BBL"
+    put(v / "filament/S PLA-PETG @base.json", {"name": "S PLA/PETG @base", "temp": "220"})
+    put(v / "filament/S PLA-PETG @H2D.json", {"name": "S PLA/PETG @H2D",
+                                              "inherits": "S PLA/PETG @base", "fan": "50"})
+    put(tmp_path / "BBL.json", {"filament_list": [
+        {"name": "S PLA/PETG @base", "sub_path": "filament/S PLA-PETG @base.json"},
+        {"name": "S PLA/PETG @H2D", "sub_path": "filament/S PLA-PETG @H2D.json"}]})
+    sources = {}
+    d = profiles.flatten(v, "filament", "S PLA/PETG @H2D", sources)
+    assert d["temp"] == "220" and d["fan"] == "50" and d["name"] == "S PLA/PETG @H2D"
+    assert set(sources) == {"filament/S PLA-PETG @H2D.json", "filament/S PLA-PETG @base.json"}
+
+
+def test_vendor_index_naming_a_missing_file_is_rejected(tmp_path):
+    v = tmp_path / "BBL"
+    put(tmp_path / "BBL.json", {"filament_list": [{"name": "x", "sub_path": "filament/x.json"}]})
+    with pytest.raises(ValueError, match="missing"):
+        profiles.flatten(v, "filament", "x")
+
+
 def test_cycle_is_rejected(tmp_path):
     v = tmp_path / "BBL"
     put(v / "machine/a.json", {"name": "a", "inherits": "b"})

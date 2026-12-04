@@ -26,7 +26,23 @@ SOURCES = "sources.sha256.json"
 TEMPLATE_KEYS = ("name", "instantiation", "type", "from", "inherits", "include")
 
 
+def _index(vendor: Path, kind: str) -> dict[str, str]:
+    """The vendor's own name -> file map (BBL.json beside the BBL folder). A name can hold
+    what a file name cannot: "Bambu Support For PLA/PETG @base" is "…PLA-PETG @base.json"."""
+    path = vendor.parent / f"{vendor.name}.json"
+    if not path.exists():
+        return {}
+    entries = json.loads(path.read_text()).get(f"{kind}_list", [])
+    return {e["name"]: e["sub_path"] for e in entries}
+
+
 def _find(vendor: Path, kind: str, name: str) -> Path:
+    listed = _index(vendor, kind).get(name)
+    if listed:
+        path = vendor / listed
+        if not path.is_file():
+            raise ValueError(f"{kind} profile {name!r}: the vendor index names missing {listed}")
+        return path
     matches = list((vendor / kind).rglob(name + ".json"))
     if len(matches) != 1:
         raise ValueError(f"{kind} profile {name!r}: {len(matches)} files in {vendor / kind}")
